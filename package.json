@@ -1,0 +1,56 @@
+{
+  "name": "@local/dsh-autofit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AutoFit — migrate an existing project (DSH plugin, MCP server, VS Code extension, CLI/Node library or web app) into an installable DSH plugin bundle, keeping the original behaviour and the original author's signature.",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/",
+    "locale/",
+    "docs/",
+    "icon.svg",
+    "cordis.patch.yml",
+    "NOTICE",
+    "LICENSE"
+  ],
+  "license": "MIT",
+  "author": "AutoFit contributors",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "migration",
+    "adapter",
+    "bundle"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-commands",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-renderer"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test test/autofit.test.mjs"
+  }
+}

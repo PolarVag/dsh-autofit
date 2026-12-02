@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "AutoFit",
+    "description": "Migrate any project into an installable DSH plugin: paste a source and a requirement in the sidebar; AutoFit classifies it, emits a bundle, verifies it and installs it into the profile.",
+    "detail": "Handles DSH plugins, MCP servers, VS Code extensions, CLI/Node libraries and web apps. Original code lands in vendor/ untouched; the original author's signature, LICENSE and NOTICE are preserved. See docs/DETAIL.md."
+  }
+}

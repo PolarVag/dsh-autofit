@@ -1,0 +1,29 @@
+NOTICE
+
+AutoFit — DSH plugin migration tool
+Copyright (c) 2026 AutoFit contributors
+Licensed under the MIT License (see LICENSE).
+
+--------------------------------------------------------------------------------
+SIGNATURE POLICY FOR MIGRATED BUNDLES (important)
+
+This tool converts third-party software into DSH plugin bundles. It does not
+relicense or anonymise anything it converts:
+
+1. The original author's signature is copied, not rewritten. A generated
+   bundle's package.json keeps the source `author` (and `contributors`,
+   `repository`, `license`) fields; `LICENSE` is copied into the bundle; a
+   `NOTICE` file records the origin URL or local path, the resolved commit,
+   the source kind and the original signature.
+2. `dsh_autofit verify` fails when the bundle's author field no longer matches
+   the signature recorded at generation time, so a signature cannot be removed
+   quietly after the fact.
+3. If the source declares no author, the bundle records `author: unknown` and
+   the migration report carries a warning. AutoFit never invents an author
+   name.
+4. Source code is vendored byte-for-byte under `vendor/`; adapters under
+   `adapters/` only translate protocols. The original licence continues to
+   govern the vendored code.
+
+If you redistribute a bundle produced by AutoFit, keep `NOTICE`,
+`.dsh-autofit/manifest.json` and the original `LICENSE` intact.

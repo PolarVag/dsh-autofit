@@ -1,0 +1,10 @@
+node_modules/
+.autofit-bak-*
+*.autofit-bak-*
+*.log
+.DS_Store
+Thumbs.db
+scratch-*.mjs
+.tmp-*/
+work/
+out/

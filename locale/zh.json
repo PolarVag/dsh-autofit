@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "AutoFit",
+    "description": "把任意项目改造成可安装的 DSH 插件：左侧栏粘贴源地址与需求，自动识别类型、生成 bundle、校验并装入 profile。",
+    "detail": "支持 DSH 插件、MCP server、VS Code 扩展、CLI/Node 库与 Web 前端；原代码进 vendor/ 不改写，原作者签名与 LICENSE/NOTICE 一并保留。详见 docs/DETAIL.md。"
+  }
+}

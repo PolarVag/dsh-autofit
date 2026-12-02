@@ -1,0 +1,88 @@
+# AutoFit
+
+把已有项目改造成可直接安装的 DSH 插件。
+
+AutoFit 在左侧栏有一个入口（`AutoFit`）。上面一行填**要迁入的地址**（GitHub 仓库 URL 或本地目录路径），下面一栏写**定制化需求**，点「新建改造任务并开会话」，它会：
+
+1. 建任务 —— 记下源地址与需求，一条任务一个 `t-…` id。
+2. 开会话 —— 在产物根目录上开一个工作区和新会话，把任务说明（含 id、源、需求、调用步骤、保留签名/功能的硬要求）作为该会话的第一条消息发出去。
+3. 会话里干活 —— 那个会话的智能体用 `dsh_autofit` 工具跑 probe → run（带 `taskId`），进度与产物路径回写到这条任务上。
+4. 回到 AutoFit 面板 —— 「改造任务」卡里能看到每条任务的状态、产物目录，点「打开会话」回到对应会话继续追问。
+
+面板上的「检查项目」只做类型识别与签名侦察，不改任何文件；「高级：只在本页改造（不建会话）」保留原来的一次性跑法。
+
+改造流水线本身：
+
+1. 取源码 —— 远程仓库 `git clone --depth 1`；本地目录直接复制（不修改你的原件）。
+2. 识别类型 —— DSH 插件、MCP server、VS Code 扩展、CLI / Node 库、Electron 插件、Web 前端。
+3. 分析 —— 命令、入口、配置项、界面资源、许可证、作者签名。
+4. 定方案 —— 按定制化需求决定用哪些 DSH 模块（Tool / 面板 / 配置项 / MCP 连接 / 静态资源）。
+5. 生成插件包 —— 原代码逐字节进 `vendor/`，`adapters/` 只做协议翻译。
+6. 校验 —— 缺清单、缺注册、语法错误、签名被改都会拦下。
+7. 安装 —— 写进当前 profile（`dependencies` + `dsh.profile.bundles` + `node_modules` 链接），重启 DSH 生效。
+
+## 从其他 Agent 软件批量导入
+
+面板下方是「批量导入」卡：点「扫描本机」会把本机上装着的 Agent 软件（Claude Code、Claude Desktop、Codex、GitHub Copilot CLI、VS Code、Cursor、Windsurf、Trae、Qoder、Kiro、Zed、JetBrains、npm 全局包、OpenCode）逐个查一遍，列出它们的插件 / 扩展 / 技能目录，以及每个条目的类型、版本、作者、将要变成的包名。
+
+勾选后，每条都要选「冲突时怎么办」——**保留原名 / 改名 / 跳过**。冲突按三类比对当前 DSH 里已存在的东西：
+
+| 类别 | 比什么 | 改名后 |
+| --- | --- | --- |
+| 包名 | profile 里已声明的插件包名 | `@local/dsh-x` → `@local/dsh-x-2` |
+| 工具名 | 已装插件注册的工具名 | `autofit_x_build` → `autofit_x_build_2` |
+| 侧栏 id | 已占用的左侧栏入口 id | `x` → `x_2` |
+
+导入过程（`<DSH_HOME>/dsh-autofit/import/<batchId>/`）：
+
+1. `raw/<slug>/` —— 先把选中插件的源码**原样另存**一份，逐字节保留，作为改写前的底本。
+2. `packages/<slug>/` —— 在 dsh-autofit 工作区里改写：原代码进 `vendor/`，`adapters/` 做协议翻译，标题统一改成 **`DSH …`** 开头，包名 `@local/dsh-…`。
+3. 每个包都过一遍校验（清单、注册、语法、签名比对），通过的才继续。
+4. `batch.json` —— 整批的结果、冲突来源、每条的处理方式都记在这里，事后可查。
+
+导入完成后，面板会列出每条产物与它现在的包名/工具名，并提示如何逐个确认：`/api/dsh-autofit/status` 看已装清单 → 在插件面板里按新名字认一遍 → 要覆盖就保留原名重装、要并存就保持改名、不想动的直接跳过（跳过项不会落盘）。
+
+## 保留原插件
+
+- **行为**：原代码原样保留在 `vendor/`，适配层只做翻译，不复制逻辑。
+- **签名**：`author` / `contributors` / `repository` / `license` 原样带过来，`LICENSE` 复制、`NOTICE` 记录来源；校验时会比对签名，被改就报错。
+
+## 三类产物
+
+| 类型 | 产物 |
+| --- | --- |
+| 原 DSH 插件 | 原样继承，只补清单与配置项 |
+| MCP server / CLI / 扩展 | 原代码 vendored + 生成的 DSH Tool 适配层 |
+| Web 前端 | 静态托管 + 面板里的启动卡（不使用 iframe） |
+
+## 精修
+
+生成器本身不调模型。没映射上的 API 会写进 `.dsh-autofit/unmapped.json`，面板上「复制精修说明」会给出 `vendor/` 路径和边界，交给当前会话继续改。
+
+## 不做的事
+
+- 不改写、不重新授权原作者的代码与许可。
+- 源项目无作者声明时只警告，绝不编造作者名。
+- 校验失败不安装，产物留在输出目录供复查。
+
+## 目录
+
+- `index.js` —— 插件入口（Host）：注册 Tool、HTTP 路由
+- `client.js` —— 左侧栏入口与主面板（改造任务 + 批量导入）
+- `lib/engine/` —— acquire / detect / analyze / plan / emit / verify / install
+- `lib/import/` —— 本机 Agent 扫描（scan/facts）、冲突判定（conflicts）、技能改写（skill）、整批执行（run）
+- `lib/tasks.js` —— 改造任务记录（`<DSH_HOME>/dsh-autofit/tasks.json`）
+- `docs/DETAIL.md` —— 在插件详情页展示的说明
+
+## 开发
+
+```powershell
+npm test
+```
+
+## 生效与自检
+
+- 装进当前 profile：`node scripts/install-self.mjs`（写 `dependencies`、`dsh.profile.bundles`、`node_modules` 链接；改前自动备份为 `*.autofit-bak-<时间戳>`）。
+- 左侧栏入口：刷新 DSH 网页即可看到 `AutoFit`；Host 侧（Tool / HTTP 路由）的改动需要重启 DSH。
+- 接口探活：`POST /api/dsh-autofit/status` 返回当前配置；GET 一律 405，跨站与外部地址被拒。
+- 一次真实改造（不装进 profile）：`node scripts/demo-migrate.mjs <本地目录>`。
