@@ -127,6 +127,29 @@ const FIXTURES = {
     }, null, 2));
     await put(root, 'index.html', '<!doctype html><html><body><h1>demo</h1></body></html>');
   },
+  async opencode(root) {
+    await put(root, 'package.json', JSON.stringify({
+      name: '@demo/opencode-trim',
+      version: '1.1.0',
+      main: 'index.ts',
+      author: 'Frances Allen',
+      license: 'MIT',
+      peerDependencies: { '@opencode-ai/plugin': '^1.0.0' },
+    }, null, 2));
+    await put(root, 'index.ts', [
+      'import type { Plugin } from "@opencode-ai/plugin";',
+      'declare const Bun: any;',
+      '',
+      'const width = (text: string): number => Bun.stringWidth(text);',
+      '',
+      'export const Trim: Plugin = async () => ({',
+      '  "experimental.text.complete": async (_input, output) => {',
+      '    const lines = output.text.split("\\n").map((line) => line.trimEnd());',
+      '    output.text = lines.filter((line) => width(line) > 0).join("\\n");',
+      '  },',
+      '});',
+    ].join('\n'));
+  },
 };
 
 test('util: slugify / run / copyTree / isLoopback', async () => {
@@ -737,3 +760,47 @@ test('import: a second skill with the same name is renamed, and skip imports not
   assert.equal(summary.skipped, 1);
 });
 
+
+test('opencode: a TS hook plugin becomes a DSH tool and transforms text', async (t) => {
+  const strip = await import('node:module').then((mod) => mod.stripTypeScriptTypes).catch(() => undefined);
+  if (typeof strip !== 'function') {
+    t.skip('当前 Node 没有 stripTypeScriptTypes（需 ≥ 22.6），跳过 TypeScript 插件适配测试');
+    return;
+  }
+
+  const root = await mkdtemp(join(tmpdir(), 'autofit-oc-'));
+  const src = join(root, 'plugin');
+  await mkdir(src, { recursive: true });
+  await FIXTURES.opencode(src);
+
+  const facts = await analyzeProject(src, (await detectProject(src)).kind);
+  assert.equal(facts.kind, 'opencode-plugin');
+  assert.equal(facts.pluginExport, 'Trim');
+  assert.equal(facts.typescript, true);
+  assert.deepEqual(facts.hooks, ['experimental.text.complete']);
+  assert.equal(facts.author, 'Frances Allen');
+
+  const plan = buildPlan({ kind: facts.kind, facts, requirement: '做成一个工具', slug: 'opencode-trim' });
+  const tool = plan.modules.find((m) => m.target === 'tool');
+  assert.ok(tool && tool.items.length === 1);
+
+  const out = join(root, 'out');
+  const emitted = await emitBundle({ outDir: out, plan, facts, sourceRoot: src, provenance: { sourceUrl: src } });
+  assert.deepEqual(emitted.warnings, []);
+
+  const pkg = JSON.parse(await readFile(join(out, 'package.json'), 'utf8'));
+  assert.equal(pkg.author, 'Frances Allen');
+  assert.ok(await stat(join(out, 'vendor', 'index.ts')));
+  assert.ok(await stat(join(out, 'vendor', 'index.mjs')), 'TypeScript 入口应转出同名 .mjs');
+
+  const check = await verifyBundle({ outDir: out });
+  assert.equal(check.ok, true, check.errors.join('; '));
+
+  const mod = await import(new URL(`file:///${out.replace(/\\/g, '/')}/adapters/tools.js`));
+  assert.equal(mod.tools.length, 1);
+  assert.match(mod.tools[0].name, /^autofit_/);
+  const res = await mod.tools[0].execute({ text: '  first  \n\nsecond   \n' });
+  assert.equal(res.ok, true, res.summary);
+  assert.equal(res.data.text, '  first\nsecond', '源 hook 应真的格式化文本');
+  assert.equal(res.data.changed, true);
+});

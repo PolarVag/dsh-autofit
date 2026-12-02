@@ -5,7 +5,7 @@
 | 项目 | 说明 |
 | --- | --- |
 | **输入** | GitHub 仓库地址或本地目录 + 一句定制化需求 |
-| **支持源** | DSH 插件 / MCP server / VS Code 扩展 / CLI·Node 库 / Electron 插件 / Web 前端 |
+| **支持源** | DSH 插件 / MCP server / VS Code 扩展 / OpenCode 插件 / CLI·Node 库 / Electron 插件 / Web 前端 |
 | **产物** | 可直接安装的 DSH 插件包（含清单、注册入口、配置项） |
 | **保证** | 原核心功能与交互逻辑保留；原作者签名保留并校验 |
 
@@ -15,13 +15,14 @@
 
 改造流水线本身是纯确定性的：`acquire → detect → analyze → plan → emit → verify → install`。生成器不调用模型；没映射上的 API 进 `.dsh-autofit/unmapped.json`，面板提供「复制精修说明」交给当前会话处理。
 
-## 五类源怎么落地
+## 六类源怎么落地
 
 1. **原 DSH 插件** —— 原样继承，补 package 清单、`cordis.patch.yml`、详情页。
 2. **MCP server** —— 生成一条 DSH 插件里的 MCP 连接 + 一个 stdio 代理 Tool。
 3. **CLI / Node 库** —— 每个命令一个 DSH Tool，执行 `node vendor/<bin>`。
 4. **VS Code 扩展** —— `contributes.commands` → Tool，`contributes.configuration` → 配置项，`vscode.*` 用最小 shim，未覆盖 API 记入 unmapped。
-5. **Web 前端** —— 静态托管在 `/plugin-assets/<slug>/`，面板显示启动卡跳转（不用 iframe）。
+5. **OpenCode 插件** —— 源插件的 hook 表里，文本变换类 hook（`experimental.text.complete`）生成一个 `{ text } → { text }` 的 Tool；入口是 TypeScript 时用 `stripTypeScriptTypes` 转出 `vendor/*.mjs`（原 `.ts` 不动）；依赖事件流的 hook 记入 unmapped；缺 Bun 运行时 API 时补最小 shim。
+6. **Web 前端** —— 静态托管在 `/plugin-assets/<slug>/`，面板显示启动卡跳转（不用 iframe）。
 
 ## 从其他 Agent 软件批量导入
 

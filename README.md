@@ -26,12 +26,32 @@ AutoFit 在左侧栏有一个入口（`AutoFit`）。上面一行填**要迁入�
 改造流水线本身：
 
 1. 取源码 —— 远程仓库 `git clone --depth 1`；本地目录直接复制（不修改你的原件）。
-2. 识别类型 —— DSH 插件、MCP server、VS Code 扩展、CLI / Node 库、Electron 插件、Web 前端。
+2. 识别类型 —— DSH 插件、MCP server、VS Code 扩展、OpenCode 插件、CLI / Node 库、Electron 插件、Web 前端。
 3. 分析 —— 命令、入口、配置项、界面资源、许可证、作者签名。
 4. 定方案 —— 按定制化需求决定用哪些 DSH 模块（Tool / 面板 / 配置项 / MCP 连接 / 静态资源）。
 5. 生成插件包 —— 原代码逐字节进 `vendor/`，`adapters/` 只做协议翻译。
 6. 校验 —— 缺清单、缺注册、语法错误、签名被改都会拦下。
 7. 安装 —— 写进当前 profile（`dependencies` + `dsh.profile.bundles` + `node_modules` 链接），重启 DSH 生效。
+
+## OpenCode 插件怎么接
+
+OpenCode 插件是一个「返回 hook 表的函数」，不是命令行程序，所以不能像 CLI 那样起子进程。AutoFit 的做法：
+
+- 识别依据：依赖 `@opencode-ai/plugin`、`main` 源文件里的 `: Plugin` 类型、hook 表（`experimental.text.complete` 等）。
+- 入口是 TypeScript 时，用 Node 自带的 `stripTypeScriptTypes` 在 `vendor/` 旁转出一份 `.mjs`，**原 `.ts` 逐字节保留**。
+- 只把能「直接调用」的 hook 变成工具 —— 目前是文本变换类（`experimental.text.complete`）：入参 `{ text }`，适配层用 `{ text }` 作为 `output` 调源 hook，取回写好的 `output.text`。
+- 依赖事件流的 hook（`tool.execute.before/after`、`chat.message`、`permission.ask`、`event`）不硬造工具，写进 `unmapped.json` 说明为什么需要精修。
+- 源插件如果用了 Bun 的运行时 API（如 `Bun.stringWidth`），适配层补一个最小实现，不改 `vendor/` 里的原代码。
+
+实测样例（[franlol/opencode-md-table-formatter](https://github.com/franlol/opencode-md-table-formatter)）：生成的 `autofit_md_table_formatter_text_complete` 能把
+
+```
+|a|bb|
+|-|:-:|
+|1|2|
+```
+
+补成对齐的 Markdown 表格，中文列宽按双宽计算，已对齐的表格再跑一次不会变化。
 
 ## 从其他 Agent 软件批量导入
 
@@ -64,7 +84,7 @@ AutoFit 在左侧栏有一个入口（`AutoFit`）。上面一行填**要迁入�
 | 类型 | 产物 |
 | --- | --- |
 | 原 DSH 插件 | 原样继承，只补清单与配置项 |
-| MCP server / CLI / 扩展 | 原代码 vendored + 生成的 DSH Tool 适配层 |
+| MCP server / CLI / 扩展 / OpenCode 插件 | 原代码 vendored + 生成的 DSH Tool 适配层 |
 | Web 前端 | 静态托管 + 面板里的启动卡（不使用 iframe） |
 
 ## 精修
