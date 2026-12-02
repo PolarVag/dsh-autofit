@@ -41,6 +41,7 @@ OpenCode 插件是一个「返回 hook 表的函数」，不是命令行程序�
 - 入口是 TypeScript 时，用 Node 自带的 `stripTypeScriptTypes` 在 `vendor/` 旁转出一份 `.mjs`，**原 `.ts` 逐字节保留**。
 - 只把能「直接调用」的 hook 变成工具 —— 目前是文本变换类（`experimental.text.complete`）：入参 `{ text }`，适配层用 `{ text }` 作为 `output` 调源 hook，取回写好的 `output.text`。
 - 依赖事件流的 hook（`tool.execute.before/after`、`chat.message`、`permission.ask`、`event`）不硬造工具，写进 `unmapped.json` 说明为什么需要精修。
+- 入口转译依赖 Node ≥ 22.6 的 `stripTypeScriptTypes`（DSH 自带的 Node 24 满足）；更老的 Node 只保留 `.ts`，校验会给出告警。
 - 源插件如果用了 Bun 的运行时 API（如 `Bun.stringWidth`），适配层补一个最小实现，不改 `vendor/` 里的原代码。
 
 实测样例（[franlol/opencode-md-table-formatter](https://github.com/franlol/opencode-md-table-formatter)）：生成的 `autofit_md_table_formatter_text_complete` 能把
