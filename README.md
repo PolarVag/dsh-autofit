@@ -132,3 +132,11 @@ npm test
 - 左侧栏入口：刷新 DSH 网页即可看到 `AutoFit`；Host 侧（Tool / HTTP 路由）的改动需要重启 DSH。
 - 接口探活：`POST /api/dsh-autofit/status` 返回当前配置；GET 一律 405，跨站与外部地址被拒。
 - 一次真实改造（不装进 profile）：`node scripts/demo-migrate.mjs <本地目录>`。
+
+## 排错：装了却没生效
+
+热应用只**加载一次**模块。一个 patch 行如果曾经激活失败（比如升级前那版生成的入口有缺陷），即使之后重新安装同一行，DSH 也不会再试一次——表现是安装返回 `applied`、日志里没有新报错，但工具/面板就是不出现。重启 DSH 即可清掉这份失败态。
+
+判断方法：把 `plugin_manager` 的 `install_bundle` 目标换成一个**改了包名与 patch id** 的副本，如果副本立刻可用、原来那份不可用，就是这种"失败态残留"，不是生成代码的问题。
+
+另一个静默失效点：`cordis.patch.yml` 里那一行的 `name:` 必须等于 `package.json` 的 `name`，否则宿主按包名解析不到模块。`verifyBundle` 现在会把它当错误拦下来（`cordis.patch.yml 的 name（…）与 package.json（…）不一致`）。

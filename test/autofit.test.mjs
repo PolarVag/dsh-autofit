@@ -319,6 +319,21 @@ test('verify: syntax error in a generated adapter is caught', async () => {
   assert.ok(verdict.errors.some((e) => e.includes('语法错误')));
 });
 
+test('verify: a patch row that names another package is an error', async () => {
+  const src = await tmp('patch-cli-');
+  await FIXTURES.cli(src);
+  const out = await tmp('patch-out-');
+  const facts = await analyzeProject(src, 'cli');
+  const plan = buildPlan({ kind: 'cli', facts, requirement: '' });
+  const bundleDir = join(out, plan.slug);
+  await emitBundle({ outDir: bundleDir, plan, facts, sourceRoot: src, provenance: { localPath: src, generatedAt: new Date().toISOString() } });
+  await put(bundleDir, 'cordis.patch.yml', `- insert:\n    - id: auto-fit-${plan.slug}\n      name: "@local/somebody-else"\n`);
+
+  const verdict = await verifyBundle({ outDir: bundleDir });
+  assert.equal(verdict.ok, false);
+  assert.ok(verdict.errors.some((e) => e.includes('不一致')));
+});
+
 test('install: writes dependencies + bundles, refuses conflicts, rolls back cleanly', async () => {
   const src = await tmp('ins-cli-');
   await FIXTURES.cli(src);
