@@ -54,6 +54,17 @@ OpenCode 插件是一个「返回 hook 表的函数」，不是命令行程序�
 
 补成对齐的 Markdown 表格，中文列宽按双宽计算，已对齐的表格再跑一次不会变化。
 
+## MCP server 怎么接
+
+MCP server 是「说 JSON-RPC 的子进程」，不需要在 DSH 里手工配连接，AutoFit 直接生成一个驱动它的工具：
+
+- 识别依据：依赖 `@modelcontextprotocol/sdk` 或 `@modelcontextprotocol/server`、根目录有 `.mcp.json`、`bin` 名字里带 `mcp`。三类信号都比「有 bin 就是 CLI」权重高，所以 MCP server 不会被误判成命令行工具。
+- 生成的工具形如 `autofit_<slug>_call`：传 `tool: 'list'` 先列清单，再传 `tool` 名与 `arguments` 调用。每次调用起一个短生命周期进程，`initialize → tools/call → 退出`。
+- 已发布的包常把入口放在 `dist/` 下。复制源项目时默认会跳过构建产物目录，**但入口所在目录会被单独补回 `vendor/`**（否则装进 DSH 后一调用就是 "Cannot find module"）。
+- 源 server 必须自包含（或你另行在 `vendor/` 里装好它的依赖）；调用失败会以 `{ ok: false, summary }` 返回原因，不会把异常抛给模型。
+
+实测样例（本机的 `@zcode/android-emulator-plugin`）：被正确识别为 MCP server，生成的 `autofit_zcode_android_emulator_plugin_call` 用 `tool: 'list'` 返回了 23 个 Android 工具（`android_list_devices`、`android_build_and_run`、`android_screenshot`……）。
+
 ## 从其他 Agent 软件批量导入
 
 面板下方是「批量导入」卡：点「扫描本机」会把本机上装着的 Agent 软件（Claude Code、Claude Desktop、Codex、GitHub Copilot CLI、VS Code、Cursor、Windsurf、Trae、Qoder、Kiro、Zed、JetBrains、npm 全局包、OpenCode）逐个查一遍，列出它们的插件 / 扩展 / 技能目录，以及每个条目的类型、版本、作者、将要变成的包名。
@@ -116,6 +127,8 @@ npm test
 ## 生效与自检
 
 - 装进当前 profile：`node scripts/install-self.mjs`（写 `dependencies`、`dsh.profile.bundles`、`node_modules` 链接；改前自动备份为 `*.autofit-bak-<时间戳>`）。
+- 或者走 DSH 自己的安装器：`plugin_manager` 的 `install_bundle`，target 传 `file:<产物绝对路径>`。它会 pnpm 安装并**热应用**（返回 `application: "applied"` / `"failed"`），**不用重启 DSH**；失败的包会在诊断里点名（例如 `cannot get property "tools" without inject`）。
+- 要替换一个已装包：先 `remove_bundle`（按包名），再 `install_bundle`。注意 `remove_bundle` 偶尔会把 `file:` 目标目录清空，稳妥顺序是 **remove → 重新生成 → install**。
 - 左侧栏入口：刷新 DSH 网页即可看到 `AutoFit`；Host 侧（Tool / HTTP 路由）的改动需要重启 DSH。
 - 接口探活：`POST /api/dsh-autofit/status` 返回当前配置；GET 一律 405，跨站与外部地址被拒。
 - 一次真实改造（不装进 profile）：`node scripts/demo-migrate.mjs <本地目录>`。

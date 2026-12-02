@@ -804,3 +804,65 @@ test('opencode: a TS hook plugin becomes a DSH tool and transforms text', async 
   assert.equal(res.data.text, '  first\nsecond', '源 hook 应真的格式化文本');
   assert.equal(res.data.changed, true);
 });
+test('emit: entries and adapters are complete, not silently truncated', async () => {
+  // 曾经踩过：拼接模板里的一个逗号把整段前置代码吞掉，产物语法仍然合法（只有运行时才炸）。
+  for (const [fixture, kind] of [['cli', 'cli'], ['mcp', 'mcp-server']]) {
+    const src = await tmp(`full-${fixture}-`);
+    await FIXTURES[fixture](src);
+    const out = await tmp(`full-out-${fixture}-`);
+    const facts = await analyzeProject(src, kind);
+    const plan = buildPlan({ kind, facts, requirement: '' });
+    const dir = join(out, plan.slug);
+    await emitBundle({
+      outDir: dir,
+      plan,
+      facts,
+      sourceRoot: src,
+      provenance: { sourceUrl: 'https://github.com/ada/demo', commit: 'x', generatedAt: new Date().toISOString(), confidence: 'high' },
+    });
+
+    const entry = await readFile(join(dir, 'index.js'), 'utf8');
+    assert.doesNotMatch(entry, /export default/, `${fixture}: 入口不能 default 导出（会丢掉 inject）`);
+    assert.match(entry, /export const inject = /, `${fixture}: 入口必须声明 inject`);
+    assert.match(entry, /export function apply\(ctx\)/, `${fixture}: 入口必须导出 apply`);
+
+    const tools = await readFile(join(dir, 'adapters', 'tools.js'), 'utf8');
+    assert.match(tools, /^\/\//, `${fixture}: 适配层丢了文件头`);
+    assert.match(tools, /export const tools = \[/, `${fixture}: 适配层必须定义 tools`);
+    if (kind === 'mcp-server') assert.match(tools, /function rpcCall\(/, 'mcp: 适配层丢了 JSON-RPC 辅助函数');
+  }
+});
+test('emit: an entry under dist/ is hydrated into vendor for local copies', async () => {
+  // acquire 阶段的复制会跳过 dist/；入口恰好在那里时，vendor/ 里必须有它，否则装进 DSH 一调用就找不到模块。
+  const origin = await tmp('mcp-dist-origin-');
+  await FIXTURES.mcp(origin);
+  await put(origin, 'package.json', JSON.stringify({
+    name: 'demo-mcp-dist',
+    version: '0.0.1',
+    main: './dist/mcp/server.js',
+    author: 'Alan Turing',
+    dependencies: { '@modelcontextprotocol/server': '^2.0.0' },
+  }, null, 2));
+  await put(origin, 'dist/mcp/server.js', 'process.stdin.pipe(process.stdout);\n');
+
+  const copied = await tmp('mcp-dist-copy-');
+  await copyTree(origin, copied); // 默认跳过 dist/，模拟 acquire 的本地复制
+  assert.equal(await exists(join(copied, 'dist')), false, '前置条件：复制后 dist 应该缺失');
+
+  const out = await tmp('mcp-dist-out-');
+  const facts = await analyzeProject(copied, 'mcp-server');
+  const plan = buildPlan({ kind: 'mcp-server', facts, requirement: '' });
+  const dir = join(out, plan.slug);
+  await emitBundle({
+    outDir: dir,
+    plan,
+    facts,
+    sourceRoot: copied,
+    originRoot: origin,
+    provenance: { sourceUrl: 'https://github.com/ada/demo-mcp', commit: 'abc', generatedAt: new Date().toISOString(), confidence: 'high' },
+  });
+
+  assert.equal(await exists(join(dir, 'vendor', 'dist', 'mcp', 'server.js')), true, '入口目录必须补进 vendor/');
+  const verdict = await verifyBundle({ outDir: dir });
+  assert.deepEqual(verdict.errors, [], verdict.errors.join('; '));
+});
