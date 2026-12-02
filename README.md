@@ -1,6 +1,18 @@
 # AutoFit
 
+[![tests](https://github.com/PolarVag/dsh-autofit/actions/workflows/tests.yml/badge.svg)](https://github.com/PolarVag/dsh-autofit/actions/workflows/tests.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 把已有项目改造成可直接安装的 DSH 插件。
+
+- 仓库：<https://github.com/PolarVag/dsh-autofit>
+- 本地安装（装进当前 profile）：
+
+  ```powershell
+  git clone https://github.com/PolarVag/dsh-autofit.git
+  cd dsh-autofit
+  node scripts/install-self.mjs
+  ```
 
 AutoFit 在左侧栏有一个入口（`AutoFit`）。上面一行填**要迁入的地址**（GitHub 仓库 URL 或本地目录路径），下面一栏写**定制化需求**，点「新建改造任务并开会话」，它会：
 
