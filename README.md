@@ -59,7 +59,7 @@ OpenCode 插件是一个「返回 hook 表的函数」，不是命令行程序�
 MCP server 是「说 JSON-RPC 的子进程」，不需要在 DSH 里手工配连接，AutoFit 直接生成一个驱动它的工具：
 
 - 识别依据：依赖 `@modelcontextprotocol/sdk` 或 `@modelcontextprotocol/server`、根目录有 `.mcp.json`、`bin` 名字里带 `mcp`。三类信号都比「有 bin 就是 CLI」权重高，所以 MCP server 不会被误判成命令行工具。
-- 生成的工具形如 `autofit_<slug>_call`：传 `tool: 'list'` 先列清单，再传 `tool` 名与 `arguments` 调用。每次调用起一个短生命周期进程，`initialize → tools/call → 退出`。
+- 生成的工具形如 `autofit_<slug>_call`（slug 取自项目名，所以名字长短随源项目变）：传 `tool: 'list'` 先列清单，再传 `tool` 名与 `arguments` 调用。每次调用起一个短生命周期进程，`initialize → tools/call → 退出`。**以产物里 `.dsh-autofit/manifest.json` 的 `entry.toolNames` 为准**（改造结果卡也会直接列出注册的工具名）。
 - 已发布的包常把入口放在 `dist/` 下。复制源项目时默认会跳过构建产物目录，**但入口所在目录会被单独补回 `vendor/`**（否则装进 DSH 后一调用就是 "Cannot find module"）。
 - 源 server 必须自包含（或你另行在 `vendor/` 里装好它的依赖）；调用失败会以 `{ ok: false, summary }` 返回原因，不会把异常抛给模型。
 

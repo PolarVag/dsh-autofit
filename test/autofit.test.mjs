@@ -254,6 +254,30 @@ test('plan: requirement keywords drive the module list', async () => {
   assert.equal(bad.targetName, '@local/dsh-autofit-demo-cli');
 });
 
+test('emit: the manifest names the tools the adapter really registers', async () => {
+  const src = await tmp('mcp-emit-');
+  await FIXTURES.mcp(src);
+  const out = await tmp('mcp-out-');
+  const facts = await analyzeProject(src, 'mcp-server');
+  const plan = buildPlan({ kind: 'mcp-server', facts, requirement: '' });
+  const bundleDir = join(out, plan.slug);
+  await emitBundle({ outDir: bundleDir, plan, facts, sourceRoot: src, provenance: { localPath: src } });
+
+  const manifest = JSON.parse(await readFile(join(bundleDir, '.dsh-autofit', 'manifest.json'), 'utf8'));
+  const expected = `autofit_${plan.slug}_call`.replace(/-/g, '_');
+  assert.deepEqual(manifest.entry.toolNames, [expected]);
+  const adapter = await readFile(join(bundleDir, 'adapters', 'tools.js'), 'utf8');
+  assert.ok(adapter.includes(JSON.stringify(expected)));
+
+  // Promising a name the code does not register would mislead the user, so verify checks it.
+  const okVerdict = await verifyBundle({ outDir: bundleDir });
+  assert.equal(okVerdict.ok, true, okVerdict.errors.join('; '));
+  await put(bundleDir, 'adapters/tools.js', adapter.replace(JSON.stringify(expected), '"autofit_renamed_call"'));
+  const badVerdict = await verifyBundle({ outDir: bundleDir });
+  assert.equal(badVerdict.ok, false);
+  assert.ok(badVerdict.errors.some((e) => e.includes(expected)));
+});
+
 test('emit + verify: CLI bundle keeps the source signature', async () => {
   const src = await tmp('emit-cli-');
   await FIXTURES.cli(src);

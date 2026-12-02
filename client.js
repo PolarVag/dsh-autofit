@@ -599,6 +599,9 @@ window.__ModuleLoader__.load({
                     h('div', null, T('产物：', 'Output: ') + result.dir),
                     h('div', null, T('校验：', 'Verdict: ') + (result.verified ? T('通过', 'passed') : T('未通过', 'failed')) + T('；安装：', '; install: ') + (result.installed ? T('已装进 profile', 'installed') : T('未安装', 'not installed'))),
                     result.unmapped?.length ? h('div', { style: S.sub }, T('未映射 ' + result.unmapped.length + ' 项：', result.unmapped.length + ' unmapped: ') + result.unmapped.slice(0, 8).join('、')) : null,
+                    result.tools?.length
+                      ? h('div', null, T('注册的工具：', 'Tools: ') + result.tools.join('、') + (result.panelId ? T('；侧栏 id：', '; sidebar id: ') + result.panelId : ''))
+                      : null,
                     result.needsRestart ? h('div', { style: S.sub }, T('重启 DSH 后左侧栏出现入口。', 'Restart DSH for the sidebar entry to appear.')) : null,
                     h(
                       'div',
