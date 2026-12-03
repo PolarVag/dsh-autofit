@@ -1,6 +1,6 @@
 {
   "name": "dsh-autofit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Turn a GitHub repo or local project into an installable DSH plugin — keeping the original behaviour and the original author's signature — and import plugins from other agent tools already installed on the machine.",
   "main": "./index.js",

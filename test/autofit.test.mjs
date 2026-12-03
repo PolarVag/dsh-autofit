@@ -20,6 +20,7 @@ import { installBundle } from '../lib/engine/install.js';
 import { isBridgeRequestAllowed, createRoutes } from '../lib/bridge.js';
 import { plannedNames, detectConflicts, applyDecision } from '../lib/import/conflicts.js';
 import { scanAgents } from '../lib/import/scan.js';
+import { findSimilar, describeSource } from '../lib/similar.js';
 import { importBatch } from '../lib/import/run.js';
 import { Engine } from '../lib/engine/index.js';
 
@@ -446,7 +447,7 @@ test('bridge: exposes the expected endpoints', () => {
   const engine = { status: async () => ({}), jobs: { view: () => null } };
   const routes = createRoutes(engine);
   const paths = routes.map((r) => r.path);
-  for (const suffix of ['status', 'probe', 'run', 'job', 'verify', 'install', 'refine', 'task/create', 'task/list', 'task/bind']) {
+  for (const suffix of ['status', 'probe', 'run', 'job', 'verify', 'install', 'refine', 'similar', 'task/create', 'task/list', 'task/bind']) {
     assert.ok(paths.includes(`/api/dsh-autofit/${suffix}`), `missing ${suffix}`);
   }
   assert.ok(routes.every((r) => r.kind === 'exact'));
@@ -685,7 +686,7 @@ test('plugin entry: apply registers the tool and every task route', async () => 
   assert.ok(registered.tools[0].parameters.properties.taskId);
 
   const paths = registered.routes.map((route) => route.path);
-  for (const suffix of ['status', 'probe', 'run', 'job', 'verify', 'install', 'refine', 'task/create', 'task/list', 'task/bind', 'import/scan', 'import/run']) {
+  for (const suffix of ['status', 'probe', 'run', 'job', 'verify', 'install', 'refine', 'similar', 'task/create', 'task/list', 'task/bind', 'import/scan', 'import/run']) {
     assert.ok(paths.includes(`/api/dsh-autofit/${suffix}`), `route missing: ${suffix}`);
   }
   disposers();
@@ -924,4 +925,44 @@ test('emit: an entry under dist/ is hydrated into vendor for local copies', asyn
   assert.equal(await exists(join(dir, 'vendor', 'dist', 'mcp', 'server.js')), true, '入口目录必须补进 vendor/');
   const verdict = await verifyBundle({ outDir: dir });
   assert.deepEqual(verdict.errors, [], verdict.errors.join('; '));
+});
+
+
+test('similar: ranks market entries by how much of the source they repeat', async () => {
+  const dir = await tmp('similar-');
+  await put(dir, 'package.json', JSON.stringify({
+    name: 'md-table-tidy',
+    description: 'Formats markdown tables so columns line up.',
+    keywords: ['markdown', 'tables'],
+  }));
+  await put(dir, 'README.md', '# md-table-tidy\n\nFormats markdown tables on each completion.\n');
+  const source = await describeSource(dir, { requirement: 'keep the table formatting behaviour' });
+  assert.equal(source.name, 'md-table-tidy');
+  assert.match(source.readme, /markdown tables/i);
+
+  const catalog = [
+    { name: 'dsh-md-table', owner: 'someone', category: 'tools', description: { en: 'Formats markdown tables.', zh: '格式化 markdown 表格。' }, url: 'https://github.com/someone/dsh-md-table', page: 'https://awesome-dsh-plugin.com/p/someone/dsh-md-table/', stars: 12 },
+    { name: 'weather-card', owner: 'other', category: 'ui', description: { en: 'Shows the weather in a sidebar card.' }, url: 'https://github.com/other/weather-card', page: 'https://awesome-dsh-plugin.com/p/other/weather-card/' },
+    { name: 'unrelated-thing', owner: 'third', category: 'dev', description: { en: 'Compiles C projects.' } },
+  ];
+  const results = await findSimilar({ source, catalog, limit: 5 });
+  assert.equal(results[0].name, 'dsh-md-table');
+  assert.ok(results[0].score > 0);
+  assert.ok(results[0].hits.includes('markdown') || results[0].hits.includes('tables'));
+  assert.ok(results.some((row) => row.name === 'weather-card') === false || results.findIndex((row) => row.name === 'weather-card') > 0);
+  assert.ok(results.every((row) => row.name !== 'unrelated-thing' || row.score > 0));
+});
+
+test('similar: the engine answers from an injected catalog (no network)', async () => {
+  const dir = await tmp('similar-engine-');
+  await put(dir, 'package.json', JSON.stringify({ name: 'clipboard-bridge', description: 'Reads and writes the clipboard.' }));
+  const root = await tmp('similar-engine-root-');
+  const engine = new Engine({ outputRoot: join(root, 'out'), workRoot: join(root, 'work'), profileDir: join(root, 'profile'), autoInstall: false }, { log: () => {} });
+  const found = await engine.similarPlugins({
+    dir,
+    catalog: [{ name: 'dsh-clipboard', owner: 'x', category: 'tools', description: { en: 'Clipboard read and write tools.' }, page: 'https://awesome-dsh-plugin.com/p/x/dsh-clipboard/' }],
+  });
+  assert.equal(found.source.name, 'clipboard-bridge');
+  assert.equal(found.results[0].name, 'dsh-clipboard');
+  await assert.rejects(() => engine.similarPlugins({ dir: join(dir, 'missing') }), /目录不存在/);
 });

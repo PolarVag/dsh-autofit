@@ -298,6 +298,8 @@ window.__ModuleLoader__.load({
       const [result, setResult] = useState(null);
       const [notice, setNotice] = useState('');
       const [tasks, setTasks] = useState([]);
+      const [similar, setSimilar] = useState(null);
+      const [similarBusy, setSimilarBusy] = useState(false);
       const logRef = useRef(null);
 
       useEffect(() => {
@@ -448,6 +450,36 @@ window.__ModuleLoader__.load({
           setError(String(err.message || err));
           setBusy(false);
         }
+      }
+
+      /** Does the market already have a plugin that does what this one does? */
+      async function findSimilarFor(current) {
+        setSimilarBusy(true);
+        setSimilar(null);
+        try {
+          const data = await api('/similar', { dir: current.dir, requirement });
+          setSimilar({ results: data.results ?? [], source: data.source ?? null });
+        } catch (err) {
+          setNotice(String(err.message || err));
+        } finally {
+          setSimilarBusy(false);
+        }
+      }
+
+      /**
+       * Jumps to the market panel and puts the plugin name on the clipboard, so
+       * one paste in its search box is all that is left. The market owns search
+       * and install; this button only gets the user there.
+       */
+      function openInMarket(item) {
+        const layout = hostCtx?.get?.('layout');
+        const switched = Boolean(layout?.selectPanel?.('dsh-market'));
+        navigator.clipboard?.writeText?.(item.name).catch(() => {});
+        setNotice(
+          switched
+            ? T(`已切到插件市场并复制「${item.name}」，粘贴到市场搜索框即可安装。`, `Switched to the market and copied "${item.name}" — paste it into the market search.`)
+            : T(`已复制「${item.name}」：左侧栏打开 AutoFit 旁的「插件市场」，粘贴搜索即可安装。`, `Copied "${item.name}" — open the plugin market in the sidebar and paste it into search.`),
+        );
       }
 
       const disabled = busy;
@@ -608,10 +640,37 @@ window.__ModuleLoader__.load({
                       { style: S.row },
                       h('button', { style: S.btn, onClick: async () => { const v = await api('/verify', { dir: result.dir }); setNotice(v.verdict.ok ? T('校验通过', 'verified') : v.verdict.errors.join('；')); } }, T('重新校验', 'Re-verify')),
                       h('button', { style: S.btn, onClick: async () => { const v = await api('/install', { dir: result.dir }); setNotice(v.install.message); } }, T('安装进 profile', 'Install')),
+                      h('button', { style: S.btn, disabled: similarBusy, onClick: () => findSimilarFor(result) }, similarBusy ? T('正在搜索…', 'Searching…') : T('查相似插件', 'Find similar')),
                       result.unmapped?.length
                         ? h('button', { style: S.btn, onClick: async () => { const v = await api('/refine', { dir: result.dir, unmapped: result.unmapped, requirement }); await navigator.clipboard?.writeText?.(v.prompt).catch(() => {}); setNotice(T('精修说明已复制，粘贴到任意会话即可。', 'Refine prompt copied — paste it into any Session.')); } }, T('复制精修说明', 'Copy refine prompt'))
                         : null,
                     ),
+                    similar
+                      ? h(
+                          'div',
+                          { style: S.card },
+                          h('div', { style: { fontWeight: 600 } }, similar.results.length
+                            ? T(`插件市场里已有 ${similar.results.length} 个相近的插件`, `${similar.results.length} similar plugins in the market`)
+                            : T('插件市场里没有相近的插件', 'No similar plugin found in the market')),
+                          h('div', { style: S.sub }, T('先看看别人做过什么；点开来直接在插件市场安装，不必再改造一遍。', 'Check what already exists — open one in the market and install it instead.')),
+                          similar.results.length
+                            ? h('div', { style: S.list }, similar.results.map((item) => h(
+                                'div',
+                                { key: `${item.owner}/${item.name}`, style: { borderTop: '1px solid var(--dsw-alias-border-l2)', paddingTop: 8, marginTop: 8 } },
+                                h('div', { style: { fontWeight: 600 } }, `${item.name}` + (item.owner ? ` · ${item.owner}` : '') + (item.category ? ` · ${item.category}` : '')),
+                                h('div', { style: S.sub }, item.description),
+                                h('div', { style: S.sub }, (item.hits?.length ? T('命中：', 'matched: ') + item.hits.join('、') : '') + (item.downloads ? ` · ↓ ${item.downloads}` : '') + (item.stars ? ` · ★ ${item.stars}` : '')),
+                                h(
+                                  'div',
+                                  { style: S.row },
+                                  h('button', { style: S.btnPrimary, onClick: () => openInMarket(item) }, T('在插件市场打开', 'Open in market')),
+                                  h('button', { style: S.btn, onClick: () => { navigator.clipboard?.writeText?.(item.name).catch(() => {}); setNotice(T(`已复制 ${item.name}，可粘贴到插件市场搜索框。`, `Copied ${item.name} — paste it into the market search.`)); } }, T('复制名称', 'Copy name')),
+                                  item.page ? h('button', { style: S.btn, onClick: () => { window.open(item.page, '_blank', 'noopener'); } }, T('详情页', 'Details')) : null,
+                                ),
+                              )))
+                            : null,
+                        )
+                      : null,
                   )
                 : null,
             )

@@ -34,6 +34,14 @@
 - **三种处理**：`保留原名`（可能覆盖/遮蔽，会给出提示）、`改名`（自动加 `-2` / `_2` 后缀）、`跳过`（不落盘）。
 - **导入后**：`batch.json` 记录整批结果与冲突来源；按新名字在插件面板里逐个确认，要覆盖就用原名重装，要并存就保持改名。
 
+## 先看看市场里有没有重复的
+
+读包的 `package.json`（name / description / keywords）、`.dsh-autofit/manifest.json` 与 README，去插件市场索引（`https://awesome-dsh-plugin.com/plugins.json`，14 000+ 条，缓存 `<DSH_HOME>/dsh-autofit/cache/plugins.json` 六小时）里找功能重叠的插件。
+
+- **排序**：按词在整个市场里的稀有度加权（IDF），取最相关的 5 个词求和；README 正文与「定制需求」不参与打分——前者是散文，后者描述的是改法而不是插件本身。
+- **结果**：名称、作者、分类、描述、命中词、star / 下载数、市场页面地址。
+- **点击**：`在插件市场打开` 会切到插件市场面板（`layout.selectPanel('dsh-market')`）并把插件名写进剪贴板；`复制名称` / `详情页` 给出另外两条路径。安装、冲突判断都交给插件市场，AutoFit 不重复实现。
+
 ## 签名与许可
 
 `author` / `contributors` / `repository` / `license` 原样拷贝；`LICENSE` 复制；`NOTICE` 记录来源 URL、commit、类型与原始签名；`.dsh-autofit/manifest.json` 存生成时签名快照。`dsh_autofit` 的 `verify` 动作比对 author，被篡改即报错。
