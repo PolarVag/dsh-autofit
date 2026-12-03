@@ -1,5 +1,5 @@
 - insert:
     - id: auto-fit
-      name: '@local/dsh-autofit'
+      name: 'dsh-autofit'
       config:
         autoInstall: true

@@ -1,60 +1,67 @@
 {
-    "name":  "@local/dsh-autofit",
-    "version":  "0.1.0",
-    "private":  true,
-    "type":  "module",
-    "description":  "AutoFit — migrate an existing project (DSH plugin, MCP server, VS Code extension, CLI/Node library or web app) into an installable DSH plugin bundle, keeping the original behaviour and the original author\u0027s signature.",
-    "main":  "./index.js",
-    "exports":  {
-                    ".":  "./index.js",
-                    "./client":  "./client.js",
-                    "./icon":  "./icon.svg",
-                    "./locale/*.json":  "./locale/*.json",
-                    "./package.json":  "./package.json"
-                },
-    "files":  [
-                  "index.js",
-                  "client.js",
-                  "lib/",
-                  "locale/",
-                  "docs/",
-                  "icon.svg",
-                  "cordis.patch.yml",
-                  "NOTICE",
-                  "LICENSE"
-              ],
-    "license":  "MIT",
-    "author":  "Polaris Vagrant",
-    "engines":  {
-                    "node":  "\u003e=20"
-                },
-    "dsh":  {
-                "bundle":  {
-                               "patch":  "./cordis.patch.yml"
-                           },
-                "client":  {
-                               "platform":  "web",
-                               "immediately":  true,
-                               "inject":  [
-                                              "@deepseek-ai/dsh-client-ui-commands",
-                                              "@deepseek-ai/dsh-client-ui-plugin-manager",
-                                              "@deepseek-ai/dsh-client-ui-renderer"
-                                          ]
-                           }
-            },
-    "scripts":  {
-                    "test":  "node --test test/autofit.test.mjs"
-                },
-    "repository":  {
-                       "type":  "git",
-                       "url":  "git+https://github.com/PolarVag/dsh-autofit.git"
-                   },
-    "homepage":  "https://github.com/PolarVag/dsh-autofit#readme",
-    "keywords":  [
-                     "dsh",
-                     "dsh-plugin",
-                     "deepseek-harness",
-                     "migration",
-                     "plugin-generator"
-                 ]
+  "name": "dsh-autofit",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Turn a GitHub repo or local project into an installable DSH plugin — keeping the original behaviour and the original author's signature — and import plugins from other agent tools already installed on the machine.",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/",
+    "locale/",
+    "docs/",
+    "assets/",
+    "screenshots.json",
+    "icon.svg",
+    "cordis.patch.yml",
+    "NOTICE",
+    "LICENSE"
+  ],
+  "license": "MIT",
+  "author": "Polaris Vagrant",
+  "engines": {
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-commands",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-renderer"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test test/autofit.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PolarVag/dsh-autofit.git"
+  },
+  "homepage": "https://github.com/PolarVag/dsh-autofit#readme",
+  "bugs": {
+    "url": "https://github.com/PolarVag/dsh-autofit/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "migration",
+    "plugin-generator",
+    "mcp-server",
+    "vscode-extension",
+    "opencode"
+  ]
 }

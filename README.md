@@ -6,7 +6,19 @@
 把已有项目改造成可直接安装的 DSH 插件。
 
 - 仓库：<https://github.com/PolarVag/dsh-autofit>
-- 本地安装（装进当前 profile）：
+- 从 GitHub 安装（DSH 0.2.1+）：
+
+  ```sh
+  dsh plugin --profile <profile> add github:PolarVag/dsh-autofit
+  ```
+
+- 从 Release 安装：
+
+  ```sh
+  dsh plugin --profile <profile> add https://github.com/PolarVag/dsh-autofit/releases/download/v1.0.0/dsh-autofit-1.0.0.tgz
+  ```
+
+- 本地开发安装（装进当前 profile）：
 
   ```powershell
   git clone https://github.com/PolarVag/dsh-autofit.git

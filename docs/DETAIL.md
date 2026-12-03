@@ -42,7 +42,7 @@
 
 ```yaml
 - id: auto-fit
-  name: '@local/dsh-autofit'
+  name: 'dsh-autofit'
   config:
     autoInstall: true      # 生成后是否自动装入当前 profile
     allowLocal: true       # 是否允许本地目录作为源

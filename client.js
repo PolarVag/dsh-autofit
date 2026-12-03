@@ -2,7 +2,7 @@
 // own /api/dsh-autofit/* routes, so the panel and the dsh_autofit tool run the
 // same Host implementation.
 window.__ModuleLoader__.load({
-  id: '@local/dsh-autofit',
+  id: 'dsh-autofit',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -640,7 +640,7 @@ window.__ModuleLoader__.load({
           ctx.slots.register({ name: 'main', key: 'autofit' }, Page),
         );
         ctx.slots.inject('plugins.row.config', () =>
-          ctx.slots.register({ name: 'plugins.row.config', key: '@local/dsh-autofit#auto-fit' }, ConfigRow),
+          ctx.slots.register({ name: 'plugins.row.config', key: 'dsh-autofit#auto-fit' }, ConfigRow),
         );
       },
     };

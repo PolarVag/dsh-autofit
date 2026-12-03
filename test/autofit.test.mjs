@@ -27,6 +27,26 @@ async function tmp(prefix = 'autofit-test-') {
   return mkdtemp(join(tmpdir(), prefix));
 }
 
+// The market asks for a dsh.bundle manifest and a patch row that names the same
+// package; a dsh.client-only plugin cannot be installed at all. These two facts
+// are cheap to assert and expensive to get wrong in a release.
+test('package: installable manifest matches the patch row', async () => {
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(typeof pkg.name, 'string');
+  assert.ok(!pkg.name.startsWith('@local/'), 'the listed package must not be a local-only name');
+  assert.equal(pkg.dsh?.bundle?.patch, './cordis.patch.yml');
+  assert.ok(pkg.files.includes('cordis.patch.yml'));
+  assert.ok(pkg.files.includes('LICENSE'));
+  assert.ok(pkg.repository?.url?.includes('github.com/PolarVag/dsh-autofit'));
+  assert.ok(pkg.keywords.includes('dsh-plugin'));
+
+  const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8');
+  const rowName = /^\s+name:\s*['"]?([^'"\s]+)['"]?\s*$/m.exec(patch)?.[1];
+  assert.equal(rowName, pkg.name, 'cordis.patch.yml name must equal package.json name');
+  const icon = await stat(new URL(`../${pkg.exports['./icon'].replace('./', '')}`, import.meta.url));
+  assert.ok(icon.size > 0);
+});
+
 async function put(root, rel, body) {
   const file = join(root, rel);
   await mkdir(join(file, '..'), { recursive: true });
@@ -527,7 +547,7 @@ test('client: registers the sidebar entry and the matching main panel', async ()
   ].join('\n'));
   harness((mod) => { captured = mod; });
   assert.ok(captured, 'client did not register a module');
-  assert.equal(captured.id, '@local/dsh-autofit');
+  assert.equal(captured.id, 'dsh-autofit');
   const plugin = captured.factory((id) => {
     if (id === 'react') return React;
     throw new Error(`unexpected require ${id}`);

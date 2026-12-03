@@ -8,3 +8,6 @@ scratch-*.mjs
 .tmp-*/
 work/
 out/
+
+# release artifacts
+*.tgz
