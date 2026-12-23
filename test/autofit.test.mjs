@@ -450,7 +450,44 @@ test('bridge: exposes the expected endpoints', () => {
   for (const suffix of ['status', 'probe', 'run', 'job', 'verify', 'install', 'refine', 'similar', 'task/create', 'task/list', 'task/bind']) {
     assert.ok(paths.includes(`/api/dsh-autofit/${suffix}`), `missing ${suffix}`);
   }
-  assert.ok(routes.every((r) => r.kind === 'exact'));
+  assert.ok(routes.every((r) => r.kind === 'exact' && r.auth === 'required'));
+});
+
+test('bridge: every endpoint refuses unknown or rejected host admission before reading a body', async () => {
+  const engines = new Proxy({}, {
+    get() { throw new Error('Denied route must not access the engine'); },
+  });
+  const request = {
+    method: 'POST',
+    headers: { host: 'localhost:55089' },
+    on() { throw new Error('Denied route must not read the body'); },
+  };
+  const scenarios = [
+    { getConnection: () => undefined, status: 503 },
+    { getConnection: () => ({}), status: 503 },
+    { getConnection: () => { throw new Error('service missing'); }, status: 503 },
+    { getConnection: () => ({ requestRejection() { throw new Error('unavailable'); } }), status: 503 },
+    { getConnection: () => ({ requestRejection: () => null }), status: 503 },
+    { getConnection: () => ({ requestRejection: () => 401 }), status: 401 },
+    { getConnection: () => ({ requestRejection: () => 403 }), status: 403 },
+  ];
+  for (const { getConnection, status } of scenarios) {
+    for (const route of createRoutes(engines, getConnection)) {
+      let sent = false;
+      const response = {
+        writeHead(code, headers) {
+          assert.equal(code, status, route.path);
+          assert.equal(headers['cache-control'], 'no-store');
+        },
+        end(text) {
+          assert.equal(JSON.parse(text).ok, false);
+          sent = true;
+        },
+      };
+      await route.handler(request, response);
+      assert.equal(sent, true, route.path);
+    }
+  }
 });
 
 test('tasks: records validate their input and survive a reload', async () => {
@@ -619,7 +656,23 @@ test('bridge: the task routes work over real HTTP', async () => {
   await FIXTURES.cli(src);
   const root = await tmp('http-root-');
   const engine = new Engine({ outputRoot: join(root, 'out'), workRoot: join(root, 'work'), profileDir: join(root, 'profile'), autoInstall: false });
-  const routes = createRoutes(engine);
+  // Model the documented host dispatch signatures: old DSH routes have no
+  // third argument and ask the live connection service; new DSH routes
+  // receive the admitted Peer as the third argument.
+  let mode = 'legacy';
+  let legacyRejection = undefined;
+  let legacyCalls = 0;
+  const connection = {
+    requestRejection(req) {
+      assert.equal(this, connection);
+      legacyCalls += 1;
+      return legacyRejection;
+    },
+  };
+  const routes = createRoutes(engine, () => {
+    if (mode === 'modern') throw new Error('New hosts do not need the legacy service');
+    return connection;
+  });
   const server = createServer((req, res) => {
     const path = String(req.url || '').split('?')[0];
     const route = routes.find((r) => r.kind === 'exact' && r.path === path);
@@ -628,11 +681,29 @@ test('bridge: the task routes work over real HTTP', async () => {
       res.end(JSON.stringify({ ok: false, error: 'not found' }));
       return;
     }
-    route.handler(req, res);
+    const peer = mode === 'modern' ? {} : undefined;
+    route.handler(req, res, peer);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
+    // Legacy admission denial must win even for a same-origin POST with a
+    // well-formed body, and must not create a task.
+    for (const status of [401, 403]) {
+      legacyRejection = status;
+      const rejected = await fetch(`${base}/api/dsh-autofit/task/create`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ source: src, requirement: 'must never run' }),
+      });
+      assert.equal(rejected.status, status);
+      assert.equal(rejected.headers.get('cache-control'), 'no-store');
+      assert.equal((await rejected.json()).ok, false);
+    }
+    assert.deepEqual(await engine.listTasks(), []);
+    assert.equal(legacyCalls, 2);
+    legacyRejection = undefined;
+
     const created = await fetch(`${base}/api/dsh-autofit/task/create`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -646,6 +717,10 @@ test('bridge: the task routes work over real HTTP', async () => {
     assert.match(payload.brief, /dsh_autofit/);
     assert.match(payload.brief, /保留源项目的核心功能与原作者签名/);
 
+    assert.equal(legacyCalls, 3);
+
+    // Modern DSH supplies an already-admitted Peer; no legacy lookup needed.
+    mode = 'modern';
     const listed = await fetch(`${base}/api/dsh-autofit/task/list`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then((r) => r.json());
     assert.equal(listed.tasks.length, 1);
     assert.equal(listed.tasks[0].id, payload.task.id);
@@ -656,6 +731,13 @@ test('bridge: the task routes work over real HTTP', async () => {
       body: JSON.stringify({ id: payload.task.id, sessionId: 'sess-http' }),
     }).then((r) => r.json());
     assert.equal(bound.task.sessionId, 'sess-http');
+    assert.equal(legacyCalls, 3);
+
+    // Even an admitted Peer is subject to AutoFit's existing second fence.
+    const crossSite = await fetch(`${base}/api/dsh-autofit/task/list`, {
+      method: 'POST', headers: { origin: 'https://example.invalid', 'content-type': 'application/json' }, body: '{}',
+    });
+    assert.equal(crossSite.status, 403);
 
     // A missing sessionId is a 500 from the bridge, not a silent success.
     const bad = await fetch(`${base}/api/dsh-autofit/task/bind`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: payload.task.id }) });
@@ -672,9 +754,14 @@ test('bridge: the task routes work over real HTTP', async () => {
 test('plugin entry: apply registers the tool and every task route', async () => {
   const root = await tmp('apply-');
   const registered = { tools: [], routes: [] };
+  let currentConnection = { requestRejection: () => 401 };
   const ctx = {
     tools: { register: (def) => registered.tools.push(def) },
     webServer: { register: (route) => registered.routes.push(route) },
+    get(key) {
+      assert.equal(key, 'connection');
+      return currentConnection;
+    },
     effect: (fn) => fn(),
   };
   const disposers = apply(ctx, { autoInstall: false, outputRoot: join(root, 'out'), workRoot: join(root, 'work'), profileDir: join(root, 'profile') });
@@ -689,6 +776,19 @@ test('plugin entry: apply registers the tool and every task route', async () => 
   for (const suffix of ['status', 'probe', 'run', 'job', 'verify', 'install', 'refine', 'similar', 'task/create', 'task/list', 'task/bind', 'import/scan', 'import/run']) {
     assert.ok(paths.includes(`/api/dsh-autofit/${suffix}`), `route missing: ${suffix}`);
   }
+  // Registered handlers must consult the live service, not a stale snapshot.
+  const route = registered.routes.find((entry) => entry.path.endsWith('/status'));
+  for (const [connection, expected] of [
+    [currentConnection, 401],
+    [{ requestRejection: () => 403 }, 403],
+    [undefined, 503],
+  ]) {
+    currentConnection = connection;
+    let status;
+    await route.handler({}, { writeHead: code => { status = code; }, end() {} });
+    assert.equal(status, expected);
+  }
+  assert.ok(registered.routes.every(route => route.auth === 'required'));
   disposers();
 });
 

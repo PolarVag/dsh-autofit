@@ -25,7 +25,9 @@ export function apply(ctx, userConfig) {
       log?.warn?.('[dsh-autofit] tools 服务不可用，工具未注册');
     }
     if (webServer && typeof webServer.register === 'function') {
-      for (const route of createRoutes(engine)) {
+      // Resolve the live service for older DSH at request time. Newer hosts
+      // supply an admitted Peer and do not need to look up connection here.
+      for (const route of createRoutes(engine, () => ctx.get?.('connection'))) {
         disposers.push(webServer.register(route));
       }
     } else {
